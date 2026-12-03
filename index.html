@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacroDroid NFC Tag Writer</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; max-width: 560px; line-height: 1.4; }
+  h1 { font-size: 1.2em; }
+  ol { padding-left: 1.4em; }
+  label { display: block; margin: 12px 0 4px; }
+  input[type=text] { width: 100%; font-size: 1.1em; padding: 6px; box-sizing: border-box; }
+  button { font-size: 1.05em; padding: 10px 14px; margin: 8px 8px 0 0; }
+  #status { margin-top: 16px; font-weight: bold; white-space: pre-wrap; }
+  #log { margin-top: 12px; font-family: monospace; font-size: 0.9em; white-space: pre-wrap;
+         background: #f2f2f2; padding: 8px; min-height: 3em; }
+  .note { font-size: 0.9em; color: #444; }
+</style>
+</head>
+<body>
+<h1>MacroDroid NFC Tag Writer</h1>
+
+<p>Rewrites a MacroDroid NFC tag with an Android Application Record (AAR),
+so the NFC Tag trigger fires directly on phones that otherwise show an
+"NFC service" notification first (e.g. Xiaomi / HyperOS).</p>
+
+<ol>
+  <li>Write the tag with MacroDroid's NFC Tag trigger as usual.</li>
+  <li>Tap <b>Read tag</b> and hold the tag to the phone. The tag name is filled in.</li>
+  <li>Make sure <b>Add AAR</b> is checked, tap <b>Write tag</b> and hold the tag again.</li>
+</ol>
+<p class="note">The first time, Chrome asks for permission to use NFC. Allow it.
+The tag's whole content is replaced. Requires Chrome on Android.</p>
+
+<label for="name">Tag name (as set in the MacroDroid NFC trigger)</label>
+<input type="text" id="name" placeholder="Tap Read tag, or type the name" autocapitalize="off" autocomplete="off">
+
+<label><input type="checkbox" id="aar" checked> Add AAR (com.arlosoft.macrodroid)</label>
+
+<button id="read">Read tag</button>
+<button id="write">Write tag</button>
+<button id="cancel">Cancel</button>
+
+<div id="status"></div>
+<div id="log"></div>
+
+<script>
+const PKG = "com.arlosoft.macrodroid";
+const PREFIX = "macrodroid://tag/";
+const $ = id => document.getElementById(id);
+let ctrl = null;
+
+function status(msg) { $("status").textContent = msg; }
+function log(msg) { $("log").textContent = msg; }
+
+function supported() {
+  if (!("NDEFReader" in window)) {
+    status("Web NFC is not available. Open this page in Chrome on Android.");
+    return false;
+  }
+  return true;
+}
+
+function newController() {
+  if (ctrl) ctrl.abort();
+  ctrl = new AbortController();
+  return ctrl.signal;
+}
+
+function showError(e) {
+  if (e.name === "AbortError") return;
+  if (e.name === "NotAllowedError") {
+    status("NFC permission was denied. Allow NFC for this site in Chrome's site settings " +
+           "(tap the icon left of the address bar), then try again.");
+  } else if (e.name === "NotSupportedError") {
+    status("NFC is not available. Check that NFC is turned on in the phone's settings.");
+  } else {
+    status("Failed: " + e.name + ": " + e.message);
+  }
+}
+
+function decode(r) {
+  if (!r.data) return "";
+  try { return new TextDecoder().decode(r.data); } catch (_) { return "(binary)"; }
+}
+
+$("read").onclick = async () => {
+  if (!supported()) return;
+  status("Hold the tag to the phone...");
+  try {
+    const ndef = new NDEFReader();
+    const signal = newController();
+    ndef.onreadingerror = () => status("Could not read the tag. Try again.");
+    ndef.onreading = ev => {
+      const lines = [];
+      let found = null;
+      ev.message.records.forEach((r, i) => {
+        const data = decode(r);
+        lines.push("#" + (i + 1) + " " + r.recordType + "  " + data);
+        if (r.recordType === "absolute-url" && data.startsWith(PREFIX)) {
+          found = data.substring(PREFIX.length);
+        }
+      });
+      log(lines.join("\n") || "(no records)");
+      if (found !== null) {
+        $("name").value = found;
+        status("MacroDroid tag found: \"" + found + "\". Now tap Write tag.");
+      } else {
+        status("This is not a MacroDroid tag. Write it with MacroDroid first.");
+      }
+      ctrl.abort();
+    };
+    await ndef.scan({ signal });
+  } catch (e) {
+    showError(e);
+  }
+};
+
+$("write").onclick = async () => {
+  if (!supported()) return;
+  const name = $("name").value.trim();
+  if (!name) { status("Enter the tag name, or tap Read tag first."); return; }
+  const records = [{ recordType: "absolute-url", data: PREFIX + name }];
+  if ($("aar").checked) {
+    records.push({ recordType: "android.com:pkg", data: new TextEncoder().encode(PKG) });
+  }
+  log(records.map(r => r.recordType + "  " +
+      (typeof r.data === "string" ? r.data : new TextDecoder().decode(r.data))).join("\n"));
+  status("Hold the tag to the phone...");
+  try {
+    const ndef = new NDEFReader();
+    await ndef.write({ records }, { overwrite: true, signal: newController() });
+    status("Done. Tag written.");
+  } catch (e) {
+    showError(e);
+  }
+};
+
+$("cancel").onclick = () => { if (ctrl) ctrl.abort(); status("Cancelled."); };
+</script>
+</body>
+</html>
