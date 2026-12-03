@@ -25,5 +25,5 @@ The first time, Chrome asks for permission to use NFC. Allow it.
   (absolute URI `macrodroid://tag/<name>`) and the AAR (`com.arlosoft.macrodroid`).
 - Requires a browser with Web NFC (Chrome on Android) and HTTPS.
 - To undo, write the tag again with MacroDroid.
-- Tested on POCO F6 Pro (HyperOS) with an NTAG216 tag.
+- Tested on POCO F6 Pro (HyperOS) and a Samsung Galaxy with an NTAG216 tag.
 - If writing fails, hold the tag still against the phone and tap Write tag again.
