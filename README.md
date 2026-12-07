@@ -27,3 +27,4 @@ The first time, Chrome asks for permission to use NFC. Allow it.
 - To undo, write the tag again with MacroDroid.
 - Tested on POCO F6 Pro (HyperOS) and a Samsung Galaxy with an NTAG216 tag.
 - If writing fails, hold the tag still against the phone and tap Write tag again.
+- MacroDroid 6.3.4 (beta) and later add the AAR automatically when writing NFC tags, so this page is only needed for tags written with older versions.
